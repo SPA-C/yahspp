@@ -106,18 +106,16 @@ void telo_reader(std::vector < std::unordered_set < uint64_t > > &telos) {
     }
 }
 
-void telo_finder(const std::string &sequence, const std::vector < std::unordered_set < uint64_t > > &telo_sets, uint64_t min_size, std::vector < std::pair < bool, bool > > &is_telomere) {
-	int c, hit;
+std::pair < bool, bool > telo_finder(const std::string &sequence, const std::vector < std::unordered_set < uint64_t > > &telo_sets, uint64_t min_size) {
+	int c;
+	bool hit;
 	uint64_t mask;
 	ssize_t max_i = -1;
-	size_t st = 0;
+	ssize_t st = 0;
     size_t l;
     size_t x;
 	int64_t score, max_score;
-    is_telomere.resize(telo_sets.size());
-    for (auto &p: is_telomere) {
-        p = { false, false };
-    }
+    std::pair < bool, bool > is_telomere = { false, false };
 
     for (size_t t = 0; t < telo_sets.size(); ++t) {
         const auto &telo_set = telo_sets[t];
@@ -129,14 +127,14 @@ void telo_finder(const std::string &sequence, const std::vector < std::unordered
         l = 0;
         x = 0;
         for (size_t i = 0; i < sequence.size(); ++i) { // 5'-end
-            if (is_telomere[i].first) continue;
-            hit = 0;
+            if (is_telomere.first) break;
+            hit = false;
             c = seq_nt6_table[static_cast < uint8_t > (sequence[i])];
             if (c >= 1 && c <= 4) { // not N
                 x = (x<<2 | (c-1)) & mask;
                 ++l;
                 if ((l >= telo.size()) && (telo_set.find(x) != telo_set.end())) { // x is at least mlen long and is a telomere motif
-                    hit = 1;
+                    hit = true;
                 }
             }
             // N, ambiguous base
@@ -152,7 +150,7 @@ void telo_finder(const std::string &sequence, const std::vector < std::unordered
             else if (max_score - score > max_drop) break;
         }
         if (max_score >= min_score) {
-            is_telomere[t].first = true;
+            is_telomere.first = true;
             st = max_i + 1;
         }
         score = 0;
@@ -160,15 +158,15 @@ void telo_finder(const std::string &sequence, const std::vector < std::unordered
         max_i = -1;
         l = 0;
         x = 0;
-        for (size_t i = sequence.size() - 1; i >= st; --i) { // 3'-end; similar to the for loop above
-            if (is_telomere[i].second) continue;
-            hit = 0;
+        for (ssize_t i = sequence.size() - 1; i >= st; --i) { // 3'-end; similar to the for loop above
+            if (is_telomere.second) continue;
+            hit = false;
             c = seq_nt6_table[static_cast < uint8_t > (sequence[i])];
             if (c >= 1 && c <= 4) {
                 x = (x<<2 | (4-c)) & mask;
                 ++l;
                 if ((l >= telo.size()) && (telo_set.find(x) != telo_set.end())) {
-                    hit = 1;
+                    hit = true;
                 }
             }
             else {
@@ -183,9 +181,11 @@ void telo_finder(const std::string &sequence, const std::vector < std::unordered
             else if (max_score - score > max_drop) break;
             if (i == 0) break; // if i is uint, i - 1 still is positive
         }
-        if (max_score >= min_score)
-            is_telomere[t].second = true;
+        if (max_score >= min_score) {
+            is_telomere.second = true;
+        }
     }
+    return is_telomere;
 }
 
 
@@ -195,22 +195,24 @@ void find_telos (std::string &input_file_name, uint64_t min_size, std::vector < 
     std::vector < std::unordered_set < uint64_t > > telos;
     std::string sequence;
     size_t n_sequences = 0;
+    telo_reader(telos);
     while (true) {
         gfaParser.getNextSequence(sequence);
         if (sequence.empty()) {
             break;
         }
-        telo_finder(sequence, telos, min_size, is_telomere);
-        for (size_t i = 0; i < is_telomere.size(); ++i) {
-            const auto &p = is_telomere[i];
-            if (p.first) {
-                std::cout << "Seen repeat " << i << " up to is_telomere " << p.first << " in sequence " << n_sequences << "\n";
-            }
-            if (p.second) {
-                std::cout << "Seen repeat " << i << " down to is_telomere " << p.second << " in sequence " << n_sequences << "\n";
-            }
-        }
+        is_telomere.push_back(telo_finder(sequence, telos, min_size));
         ++n_sequences;
     }
-    std::cout << "Seen " << n_sequences << " sequences\n";
+    size_t n_telos = 0;
+    for (size_t i = 0; i < is_telomere.size(); ++i) {
+        const auto &p = is_telomere[i];
+        if (p.first) {
+            ++n_telos;
+        }
+        if (p.second) {
+            ++n_telos;
+        }
+    }
+    std::cout << "Seen " << n_sequences << " sequences, and " << n_telos << " telomeres.\n";
 }

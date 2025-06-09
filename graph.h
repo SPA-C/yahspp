@@ -112,6 +112,16 @@ class NodeEnd {
     public:
         NodeEnd (uint32_t n, uint8_t e): id {n, e}, n_edges(0) {}
 
+        void check () {
+            size_t n = 0;
+            for (Edge &edge: edges) {
+                if (! edge.is_removed()) {
+                    ++n;
+                }
+            }
+            assert(n == n_edges);
+        }
+
         std::vector < Edge > &get_edges () {
             return edges;
         }
@@ -257,13 +267,18 @@ class NodeEnd {
 class Node {
     public:
         uint32_t id;
+        std::string name;
         uint64_t size;
         NodeEnd edges [N_ENDS];
 
-        Node (uint32_t i, uint64_t s): id(i), size(s), edges { { i, LEFT }, { i, RIGHT } } {}
+        Node (uint32_t i, std::string &n, uint64_t s): id(i), name(n), size(s), edges { { i, LEFT }, { i, RIGHT } } {}
 
         uint64_t get_size() {
             return size;
+        }
+
+        std::string &get_name() {
+            return name;
         }
 
         NodeEnd &get_end (uint8_t e) {
@@ -301,12 +316,27 @@ class Node {
 class Graph {
     private:
         std::string gfa_file_name;
-
-    public:
         std::vector < Node > nodes;
 
-        void add_node (uint32_t i, uint64_t s) {
-            nodes.emplace_back(i, s);
+    public:
+        void dump () {
+            for (size_t n = 0; n < nodes.size(); ++n) {
+                Node &node = nodes[n];
+                std::cerr << "Node #" << n << " " << node.get_name() << " with size " << node.get_size() << "\n";
+                for (uint8_t e = 0; e < N_ENDS; ++e) {
+                    NodeEnd &end = node.get_end(e);
+                    std::cerr << "\tEdge #" << static_cast<int>(e) << " with " << end.get_n_edges() << " (" << end.get_edges().size() << ") edges\n";
+                    for (Edge &edge: end.get_edges()) {
+                        if (! edge.is_removed()) {
+                            std::cerr << "\t\t->" << edge.get_id(DESTINATION).node_id << "-" << static_cast<int>(edge.get_id(DESTINATION).end_id) << ",  w = " << edge.get_weight() << "\n";
+                        }
+                    }
+                }
+            }
+        }
+
+        void add_node (uint32_t i, std::string &n, uint64_t s) {
+            nodes.emplace_back(i, n, s);
         }
 
         NodeEnd &get_end (EndId &e) {
@@ -338,6 +368,10 @@ class Graph {
             return nodes[n1].get_end(e1).edge_exists(n2, e2);
         }
 
+        bool edge_exists (EndId e1, EndId e2) {
+            return nodes[e1.node_id].get_end(e1.end_id).edge_exists(e2.node_id, e2.end_id);
+        }
+
         // s is true if "+"
         void add_edge (uint32_t n, bool s, uint32_t m, bool t, double w) {
             if ((s) && (t)) {
@@ -364,6 +398,21 @@ class Graph {
             }
         }
 
+        void check () {
+            for (size_t n = 0; n < nodes.size(); ++n) {
+                Node &node = nodes[n];
+                for (uint8_t e = 0; e < N_ENDS; ++e) {
+                    NodeEnd &end = node.get_end(e);
+                    end.check();
+                    for (Edge &edge: end.get_edges()) {
+                        if (! edge.is_removed()) {
+                            assert(edge_exists(edge.get_id(DESTINATION), edge.get_id(ORIGIN)));
+                        }
+                    }
+                }
+            }
+        }
+
         Graph (std::string &g): gfa_file_name(g) {
             std::unordered_map < std::string, size_t > map_names;
             std::string line, name, name1, name2, sequence, cigar, tags;
@@ -377,7 +426,7 @@ class Graph {
                         std::istringstream iss(line);
                         iss >> type >> name >> sequence;
                         map_names[name] = map_names.size();
-                        add_node(node_id, sequence.size());
+                        add_node(node_id, name, sequence.size());
                         ++node_id;
                     }
                     else if (line[0] == 'L') {
@@ -392,6 +441,43 @@ class Graph {
                 }
             }
             std::cerr << "Read graph with " << map_names.size() << " nodes.\n";
+            dump();
+        }
+
+        void add_telos (std::vector < std::pair < bool, bool > > is_telomere) {
+            assert(is_telomere.size() == nodes.size());
+            size_t n_del = 0;
+            for (size_t n = 0; n < nodes.size(); ++n) {
+                Node &node = nodes[n];
+                if (is_telomere[n].first) {
+                    ++n_del;
+                    NodeEnd &end = node.get_end(LEFT);
+                    for (Edge &edge: end.get_edges()) {
+                        if (! edge.is_removed()) {
+                            remove_both(edge);
+                        }
+                    }
+                }
+                if (is_telomere[n].second) {
+                    ++n_del;
+                    NodeEnd &end = node.get_end(RIGHT);
+                    for (Edge &edge: end.get_edges()) {
+                        if (! edge.is_removed()) {
+                            remove_both(edge);
+                        }
+                    }
+                }
+            }
+            std::cerr << n_del << " telomeres detected.\n";
+            for (size_t n = 0; n < nodes.size(); ++n) {
+                Node &node = nodes[n];
+                if (is_telomere[n].first) {
+                    std::cerr << "\tNode #" << n << " " << node.get_name() << ", 5' part\n";
+                }
+                if (is_telomere[n].second) {
+                    std::cerr << "\tNode #" << n << " " << node.get_name() << ", 3' part\n";
+                }
+            }
         }
 
         void trim_min_scaffold_length (uint64_t min_len) {
@@ -414,6 +500,7 @@ class Graph {
         }
 
         void trim_small_weights (double min_wt, double min_diff_h, double min_diff_l) {
+            check();
             size_t n_del = 0;
             for (size_t n = 0; n < nodes.size(); ++n) {
                 Node &node = nodes[n];
@@ -523,14 +610,12 @@ class Graph {
                     Edge &edge12 = end1.get_second_edge();
                     Edge &edge21 = end2.get_first_edge();
                     Edge &edge22 = end2.get_second_edge();
-                    NodeEnd &end11 = get_destination_end(edge11);
-                    NodeEnd &end12 = get_destination_end(edge12);
-                    if ((end11.edge_exists(edge21.get_other_node_id(), edge21.get_other_node_end()) && (end12.edge_exists(edge22.get_other_node_id(), edge22.get_other_node_end()))) || ((end11.edge_exists(edge22.get_other_node_id(), edge22.get_other_node_end()) && (end12.edge_exists(edge21.get_other_node_id(), edge21.get_other_node_end()))))) {
+                    if ((edge_exists(edge11.get_id(DESTINATION), edge21.get_id(DESTINATION)) && (edge_exists(edge12.get_id(DESTINATION), edge22.get_id(DESTINATION)))) || ((edge_exists(edge11.get_id(DESTINATION), edge22.get_id(DESTINATION)) && (edge_exists(edge12.get_id(DESTINATION), edge22.get_id(DESTINATION)))))) {
                         ++n_del;
                         remove_both(edge11);
                         remove_both(edge12);
                         remove_both(edge21);
-                        remove_both(edge21);
+                        remove_both(edge22);
                     }
                 }
             }
@@ -743,9 +828,7 @@ class Graph {
                 is_seen.assign(nodes.size(), false);
                 uint8_t end = (nodes[node_id].get_end(LEFT).get_n_edges() == 0)? RIGHT: LEFT;
                 bool is_forward = (end == RIGHT);
-                std::cerr << "Starting with " << node_id << ", " << static_cast<int>(end) << ", " << is_forward << "\n";
                 while (! is_seen[node_id]) {
-                    std::cerr << "Node end " << node_id << "-" << static_cast<int>(end) << " has " << nodes[node_id].get_end(end).get_n_edges() << " edges\n";
                     ordered_nodes.back().emplace_back(node_id, is_forward);
                     is_seen[node_id] = true;
                     if (nodes[node_id].get_end(end).get_n_edges() == 0) {
@@ -805,5 +888,3 @@ class Graph {
             }
         }
 };
-
-
