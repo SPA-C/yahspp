@@ -7,6 +7,9 @@
 static const uint8_t FORWARD { 0 };
 static const uint8_t REVERSE { 1 };
 
+static const uint8_t ORIGIN      { 0 };
+static const uint8_t DESTINATION { 1 };
+
 static const uint8_t N_ENDS { 2 };
 static const uint8_t LEFT   { 0 };
 static const uint8_t RIGHT  { 1 };
@@ -40,19 +43,41 @@ std::string reverse_complement (std::string &s) {
 }
 
 
+struct EndId {
+    uint32_t node_id;
+    uint8_t  end_id;
+
+    bool operator== (const EndId &e) {
+        return ((node_id == e.node_id) && (end_id == e.end_id));
+    }
+};
+
+
+
 class Edge {
     private:
-        uint32_t other_node_id;
-        uint8_t  other_node_end;
-        double   weight;
-        bool     removed;
+        EndId  ids[N_ENDS];
+        double weight;
+        bool   removed;
     public:
-        Edge (uint32_t i, uint8_t e, double w): other_node_id(i), other_node_end(e), weight(w), removed(false) {}
+        Edge (uint32_t i1, uint8_t e1, uint32_t i2, uint8_t e2, double w): ids { {i1, e1}, {i2, e2} } , weight(w), removed(false) {}
+        Edge (EndId id1, uint32_t i, uint8_t e, double w): ids { id1, { i, e } } , weight(w), removed(false) {}
+        Edge (EndId id1, EndId id2, double w): ids { id1, id2 } , weight(w), removed(false) {}
+
+        uint32_t get_source_node_id () {
+            return ids[ORIGIN].node_id;
+        }
+        uint8_t get_source_node_end () {
+            return ids[ORIGIN].end_id;
+        }
         uint32_t get_other_node_id () {
-            return other_node_id;
+            return ids[DESTINATION].node_id;
         }
         uint8_t get_other_node_end () {
-            return other_node_end;
+            return ids[DESTINATION].end_id;
+        }
+        EndId &get_id (uint8_t e) {
+            return ids[e];
         }
         double get_weight () {
             return weight;
@@ -67,10 +92,10 @@ class Edge {
             removed = true;
         }
         bool is_same_end (uint32_t o, uint32_t e) {
-            return ((other_node_id == o) && (other_node_end == e));
+            return ((ids[DESTINATION].node_id == o) && (ids[DESTINATION].end_id == e));
         }
         bool is_same_end (Edge &e) {
-            return is_same_end(e.other_node_id, e.other_node_end);
+            return (ids[DESTINATION] == e.ids[DESTINATION]);
         }
         void set_max_weight (Edge &e) {
             weight = std::max(weight, e.weight);
@@ -80,11 +105,12 @@ class Edge {
 
 class NodeEnd {
     private:
+        EndId id;
         size_t n_edges;
         std::vector < Edge > edges;
         
     public:
-        NodeEnd (): n_edges(0) {}
+        NodeEnd (uint32_t n, uint8_t e): id {n, e}, n_edges(0) {}
 
         std::vector < Edge > &get_edges () {
             return edges;
@@ -106,6 +132,7 @@ class NodeEnd {
         }
 
         Edge &get_first_edge () {
+            assert(n_edges > 0);
             for (Edge &edge: edges) {
                 if (! edge.is_removed()) {
                     return edge;
@@ -115,6 +142,7 @@ class NodeEnd {
         }
 
         Edge &get_second_edge () {
+            assert(n_edges > 1);
             bool first_seen = false;
             for (Edge &edge: edges) {
                 if (! edge.is_removed()) {
@@ -140,6 +168,10 @@ class NodeEnd {
             assert(false);
         }
 
+        Edge &get_edge (EndId &e) {
+            return get_edge(e.node_id, e.end_id);
+        }
+
         bool has_max_weight (Edge &edge) {
             for (Edge &e: edges) {
                 if (! e.is_removed()) {
@@ -153,8 +185,13 @@ class NodeEnd {
             return true;
         }
 
+        void add_edge (EndId e, double w) {
+            edges.emplace_back(id, e, w);
+            ++n_edges;
+        }
+
         void add_edge (uint32_t n, uint8_t e, double w) {
-            edges.emplace_back(n, e, w);
+            edges.emplace_back(id, n, e, w);
             ++n_edges;
         }
 
@@ -168,11 +205,15 @@ class NodeEnd {
         void remove_edge (uint32_t n, uint8_t e) {
             for (Edge &edge: edges) {
                 if (edge.is_same_end(n, e)) {
-                    edge.remove();
+                    remove_edge(edge);
                     return;
                 }
             }
             assert(false);
+        }
+
+        void remove_edge (EndId &e) {
+            remove_edge(e.node_id, e.end_id);
         }
 
         void remove_edges () {
@@ -215,10 +256,11 @@ class NodeEnd {
 
 class Node {
     public:
+        uint32_t id;
         uint64_t size;
         NodeEnd edges [N_ENDS];
 
-        Node (uint64_t s): size(s) {}
+        Node (uint32_t i, uint64_t s): id(i), size(s), edges { { i, LEFT }, { i, RIGHT } } {}
 
         uint64_t get_size() {
             return size;
@@ -257,19 +299,39 @@ class Node {
 
 
 class Graph {
+    private:
+        std::string gfa_file_name;
+
     public:
         std::vector < Node > nodes;
 
-        void add_node (uint64_t s) {
-            nodes.emplace_back(s);
+        void add_node (uint32_t i, uint64_t s) {
+            nodes.emplace_back(i, s);
         }
 
-        NodeEnd &get_other_end (Edge &edge) {
-            return nodes[edge.get_other_node_id()].get_end(edge.get_other_node_end());
+        NodeEnd &get_end (EndId &e) {
+            return nodes[e.node_id].get_end(e.end_id);
         }
 
-        Edge &get_reciprocal_edge (uint32_t n, uint8_t e, Edge &edge) {
-            return get_other_end(edge).get_edge(n, e);
+        NodeEnd &get_destination_end (Edge &edge) {
+            return get_end(edge.get_id(DESTINATION));
+        }
+
+        NodeEnd &get_source_end (Edge &edge) {
+            return get_end(edge.get_id(ORIGIN));
+        }
+
+        Edge &get_reciprocal_edge (Edge &edge) {
+            return get_destination_end(edge).get_edge(edge.get_id(ORIGIN));
+        }
+
+        void remove (Edge &edge) {
+            get_end(edge.get_id(ORIGIN)).remove_edge(edge.get_id(DESTINATION));
+        }
+
+        void remove_both (Edge &edge) {
+            remove(edge);
+            remove(get_reciprocal_edge(edge));
         }
 
         bool edge_exists (uint32_t n1, uint8_t e1, uint32_t n2, uint8_t e2) {
@@ -302,6 +364,36 @@ class Graph {
             }
         }
 
+        Graph (std::string &g): gfa_file_name(g) {
+            std::unordered_map < std::string, size_t > map_names;
+            std::string line, name, name1, name2, sequence, cigar, tags;
+            char type, strand1, strand2;
+            std::ifstream stream (gfa_file_name);
+            double score;
+            uint32_t node_id = 0;
+            while (std::getline(stream, line)) {
+                if (line.size() > 0) {
+                    if (line[0] == 'S') {
+                        std::istringstream iss(line);
+                        iss >> type >> name >> sequence;
+                        map_names[name] = map_names.size();
+                        add_node(node_id, sequence.size());
+                        ++node_id;
+                    }
+                    else if (line[0] == 'L') {
+                        std::istringstream iss(line);
+                        iss >> type >> name1 >> strand1 >> name2 >> strand2 >> cigar >> tags;
+                        tags = tags.substr(tags.rfind(':') + 1);
+                        std::stringstream ss(tags);
+                        ss >> score;
+                        // TODO: check that a score close to 0 means a link
+                        add_edge(map_names[name1], (strand1 == '+'), map_names[name2], (strand2 == '+'), 1 - score);
+                    }
+                }
+            }
+            std::cerr << "Read graph with " << map_names.size() << " nodes.\n";
+        }
+
         void trim_min_scaffold_length (uint64_t min_len) {
             size_t n_del = 0;
             for (size_t n = 0; n < nodes.size(); ++n) {
@@ -312,8 +404,7 @@ class Graph {
                         NodeEnd &end = node.get_end(e);
                         for (Edge &edge: end.get_edges()) {
                             if (! edge.is_removed()) {
-                                edge.remove();
-                                get_reciprocal_edge(n, e, edge).remove();
+                                remove_both(edge);
                             }
                         }
                     }
@@ -350,8 +441,7 @@ class Graph {
                         if (! edge.is_removed()) {
                             if (((edge.get_weight() < min_wt) || (edge.get_weight() < max_weight * min_diff_h)) && ((edge.get_weight() >= min_wt) || (edge.get_weight() != max_weight) || (max_weight * min_diff_l < second_max_weight) || (n_max_weight != 1))) {
                                 ++n_del;
-                                edge.remove();
-                                get_reciprocal_edge(n, e, edge).remove();
+                                remove_both(edge);
                             }
                         }
                     }
@@ -369,7 +459,7 @@ class Graph {
                     NodeEnd &end2 = node.get_other_end(e);
                     if ((end1.get_n_edges() == 1) && (end2.get_n_edges() == 0)) {
                         Edge &edge         = end1.get_first_edge();
-                        NodeEnd &other_end = get_other_end(edge);
+                        NodeEnd &other_end = get_destination_end(edge);
                         if (other_end.get_n_edges() > 1) {
                             Edge &other_edge = other_end.get_edge(n, e);
                             if (other_end.has_max_weight(other_edge)) {
@@ -377,8 +467,7 @@ class Graph {
                                     if (! current_edge.is_removed()) {
                                         if (! current_edge.is_same_end(other_edge)) {
                                             ++n_del;
-                                            current_edge.remove();
-                                            get_reciprocal_edge(edge.get_other_node_id(), edge.get_other_node_end(), current_edge).remove();
+                                            remove_both(current_edge);
                                         }
                                     }
                                 }
@@ -402,7 +491,7 @@ class Graph {
                         bool remove = true;
                         for (Edge &edge: end1.get_edges()) {
                             if (! edge.is_removed()) {
-                                NodeEnd &other_end = get_other_end(edge);
+                                NodeEnd &other_end = get_destination_end(edge);
                                 if (other_end.get_n_edges() == 0) {
                                     remove = false;
                                     break;
@@ -413,8 +502,7 @@ class Graph {
                             ++n_del;
                             for (Edge &edge: end1.get_edges()) {
                                 if (! edge.is_removed()) {
-                                    edge.remove();
-                                    get_reciprocal_edge(n, e, edge).remove();
+                                    remove_both(edge);
                                 }
                             }
                         }
@@ -435,18 +523,14 @@ class Graph {
                     Edge &edge12 = end1.get_second_edge();
                     Edge &edge21 = end2.get_first_edge();
                     Edge &edge22 = end2.get_second_edge();
-                    NodeEnd &end11 = get_other_end(edge11);
-                    NodeEnd &end12 = get_other_end(edge12);
+                    NodeEnd &end11 = get_destination_end(edge11);
+                    NodeEnd &end12 = get_destination_end(edge12);
                     if ((end11.edge_exists(edge21.get_other_node_id(), edge21.get_other_node_end()) && (end12.edge_exists(edge22.get_other_node_id(), edge22.get_other_node_end()))) || ((end11.edge_exists(edge22.get_other_node_id(), edge22.get_other_node_end()) && (end12.edge_exists(edge21.get_other_node_id(), edge21.get_other_node_end()))))) {
                         ++n_del;
-                        edge11.remove();
-                        get_reciprocal_edge(n, LEFT, edge11).remove();
-                        edge12.remove();
-                        get_reciprocal_edge(n, LEFT, edge12).remove();
-                        edge21.remove();
-                        get_reciprocal_edge(n, RIGHT, edge21).remove();
-                        edge22.remove();
-                        get_reciprocal_edge(n, RIGHT, edge22).remove();
+                        remove_both(edge11);
+                        remove_both(edge12);
+                        remove_both(edge21);
+                        remove_both(edge21);
                     }
                 }
             }
@@ -456,18 +540,15 @@ class Graph {
         void trim_self_loops () {
             size_t n_del = 0;
             for (size_t n = 0; n < nodes.size(); ++n) {
-                std::cerr << "node " << n << "\n";
                 Node &node = nodes[n];
                 for (uint8_t e = 0; e < N_ENDS; ++e) {
                     NodeEnd &end = node.get_end(e);
-                    std::cerr << "\tedge " << static_cast<int>(e) << " with " << end.get_n_edges() << " links\n";
                     if (end.get_n_edges() == 1) {
                         Edge &edge = end.get_first_edge();
-                        NodeEnd &other_end = get_other_end(edge);
-                        if (other_end.edge_exists(n, e)) {
+                        // Modification from the original implementation?
+                        if (edge_exists(n, get_other_end_id(e), edge.get_id(DESTINATION).node_id, get_other_end_id(edge.get_id(DESTINATION).end_id))) {
                             ++n_del;
-                            edge.remove();
-                            get_reciprocal_edge(n, e, edge).remove();
+                            remove_both(edge);
                         }
                     }
                 }
@@ -490,10 +571,9 @@ class Graph {
                                     if ((! edge1.is_removed()) && (! edge2.is_removed())) {
                                         if (edge_exists(edge1.get_other_node_id(), edge1.get_other_node_end(), edge2.get_other_node_id(), edge2.get_other_node_end())) {
                                             ++n_del;
-                                            NodeEnd &end = get_other_end(edge1);
+                                            NodeEnd &end = get_destination_end(edge1);
                                             Edge &edge   = end.get_edge(edge2.get_other_node_id(), edge2.get_other_node_end());
-                                            edge.remove();
-                                            get_reciprocal_edge(edge1.get_other_node_id(), edge1.get_other_node_end(), edge).remove();
+                                            remove_both(edge);
                                         }
                                     }
                                 }
@@ -521,14 +601,10 @@ class Graph {
                             Edge &edge12 = end2.get_first_edge();
                             if (edge11.is_same_end(edge2)) {
                                 ++n_del;
-                                edge1.remove();
-                                get_reciprocal_edge(n, e, edge1).remove();
-                                edge2.remove();
-                                get_reciprocal_edge(n, e, edge2).remove();
-                                edge11.remove();
-                                get_reciprocal_edge(edge1.get_other_node_id(), get_other_edge_id(edge1.get_other_node_end()), edge11).remove();
-                                edge12.remove();
-                                get_reciprocal_edge(edge2.get_other_node_id(), get_other_edge_id(edge2.get_other_node_end()), edge12).remove();
+                                remove_both(edge1);
+                                remove_both(edge2);
+                                remove_both(edge11);
+                                remove_both(edge12);
                             }
                         }
                     }
@@ -550,8 +626,7 @@ class Graph {
                             if (end2.get_n_edges() > 1) {
                                 ++n_del;
                                 Edge &otherEdge = end2.get_edge(edge1.get_other_node_id(), edge1.get_other_node_end());
-                                otherEdge.remove();
-                                get_reciprocal_edge(n, get_other_end_id(e), otherEdge).remove();
+                                remove_both(otherEdge);
                             }
                         }
                     }
@@ -572,8 +647,7 @@ class Graph {
                                 NodeEnd &other_end = nodes[edge.get_other_node_id()].get_other_end(edge.get_other_node_end());
                                 if (other_end.exist_strong_edge(edge.get_weight())) {
                                     ++n_del;
-                                    edge.remove();
-                                    get_reciprocal_edge(n, e, edge).remove();
+                                    remove_both(edge);
                                 }
                             }
                         }
@@ -583,20 +657,7 @@ class Graph {
             std::cerr << n_del << " weak edges trimmed.\n";
         }
 
-        void trim (uint64_t min_len, double min_wt, double min_diff_h, double min_diff_l) {
-            trim_min_scaffold_length(min_len);
-            trim_small_weights(min_wt, min_diff_h, min_diff_l);
-            trim_tips();
-            trim_blunts();
-            trim_repeats();
-            trim_self_loops();
-            trim_transitive_edges();
-            trim_pop_bubbles();
-            trim_pop_undirected();
-            trim_weak_edges();
-        }
-
-        void break_bifurcations () {
+        void trim_bifurcations () {
             std::vector < std::pair < uint32_t, uint8_t > > removed_ends; // if you remove them on the fly, the end count is wrong
             for (size_t n = 0; n < nodes.size(); ++n) {
                 Node &node = nodes[n];
@@ -611,14 +672,28 @@ class Graph {
                 NodeEnd &end = nodes[removed_end.first].get_end(removed_end.second);
                 for (Edge &edge: end.get_edges()) {
                     if (! edge.is_removed()) {
-                        edge.remove();
-                        get_reciprocal_edge(removed_end.first, removed_end.second, edge).remove();
+                        remove_both(edge);
                     }
                 }
             }
+            std::cerr << removed_ends.size() << " bifurcations trimmed.\n";
         }
 
-        void scaffold (std::string &input_file_name, std::string &output_file_name) {
+        void trim (uint64_t min_len, double min_wt, double min_diff_h, double min_diff_l) {
+            trim_min_scaffold_length(min_len);
+            trim_small_weights(min_wt, min_diff_h, min_diff_l);
+            trim_tips();
+            trim_blunts();
+            trim_repeats();
+            trim_self_loops();
+            trim_transitive_edges();
+            trim_pop_bubbles();
+            trim_pop_undirected();
+            trim_weak_edges();
+            trim_bifurcations();
+        }
+
+        void scaffold (std::string &output_file_name) {
             size_t n_not_seen = nodes.size();
             std::vector < bool > is_seen (nodes.size(), false);
             std::vector < std::vector < size_t > > components;
@@ -668,10 +743,14 @@ class Graph {
                 is_seen.assign(nodes.size(), false);
                 uint8_t end = (nodes[node_id].get_end(LEFT).get_n_edges() == 0)? RIGHT: LEFT;
                 bool is_forward = (end == RIGHT);
-                while ((! is_seen[node_id]) && (nodes[node_id].get_end(end).get_n_edges() > 0)) {
-                    std::cerr << "Node " << node_id << " has " << nodes[node_id].get_end(end).get_n_edges() << " edges in direction " << static_cast < int > (end) << "\n";
+                std::cerr << "Starting with " << node_id << ", " << static_cast<int>(end) << ", " << is_forward << "\n";
+                while (! is_seen[node_id]) {
+                    std::cerr << "Node end " << node_id << "-" << static_cast<int>(end) << " has " << nodes[node_id].get_end(end).get_n_edges() << " edges\n";
                     ordered_nodes.back().emplace_back(node_id, is_forward);
                     is_seen[node_id] = true;
+                    if (nodes[node_id].get_end(end).get_n_edges() == 0) {
+                        break;
+                    }
                     Edge &edge = nodes[node_id].get_end(end).get_first_edge();
                     node_id = edge.get_other_node_id();
                     end = get_other_end_id(edge.get_other_node_end());
@@ -685,14 +764,14 @@ class Graph {
             std::vector < std::string > sequences;
             std::string line, name, sequence;
             char type;
-            std::ifstream istream (input_file_name);
+            std::ifstream istream (gfa_file_name);
             while (std::getline(istream, line)) {
                 if (line.size() > 0) {
                     if (line[0] == 'S') {
                         std::istringstream iss(line);
                         iss >> type >> name >> sequence;
                         sequence_names.push_back(name);
-                        sequences.push_back(name);
+                        sequences.push_back(sequence);
                     }
                 }
             }
@@ -728,29 +807,3 @@ class Graph {
 };
 
 
-void build_graph_from_gfa (std::string &file_name, Graph &graph) {
-    std::unordered_map < std::string, size_t > map_names;
-    std::string line, name, name1, name2, sequence, cigar, tags;
-    char type, strand1, strand2;
-    std::ifstream stream (file_name);
-    double score;
-    while (std::getline(stream, line)) {
-        if (line.size() > 0) {
-            if (line[0] == 'S') {
-                std::istringstream iss(line);
-                iss >> type >> name >> sequence;
-                map_names[name] = map_names.size();
-                graph.add_node(sequence.size());
-            }
-            else if (line[0] == 'L') {
-                std::istringstream iss(line);
-                iss >> type >> name1 >> strand1 >> name2 >> strand2 >> cigar >> tags;
-                tags = tags.substr(tags.rfind(':') + 1);
-                std::stringstream ss(tags);
-                ss >> score;
-                graph.add_edge(map_names[name1], (strand1 == '+'), map_names[name2], (strand2 == '+'), score);
-            }
-        }
-    }
-    std::cerr << "Read graph with " << map_names.size() << " nodes.\n";
-}
