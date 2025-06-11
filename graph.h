@@ -843,6 +843,23 @@ class Graph {
                 }
             }
 
+            // If all the contigs are on the minus strand, flip them all
+            for (auto &o: ordered_nodes) {
+              bool all_reverse = true;
+              for (auto &c: o) {
+                if (c.second) {
+                  all_reverse = false;
+                  break;
+                }
+              }
+              if (all_reverse) {
+                std::reverse(o.begin(), o.end());
+                for (auto &c: o) {
+                  c.second = true;
+                }
+              }
+            }
+
             std::vector < std::string > sequence_names;
             std::vector < std::string > sequences;
             std::string line, name, sequence;
