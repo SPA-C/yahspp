@@ -2,7 +2,8 @@
 #include <unordered_map>
 #include <algorithm>
 #include <cinttypes>
-#include "cassert"
+#include <cassert>
+#include <cmath>
 
 static const uint8_t FORWARD { 0 };
 static const uint8_t REVERSE { 1 };
@@ -328,7 +329,7 @@ class Graph {
                     std::cerr << "\tEdge #" << static_cast<int>(e) << " with " << end.get_n_edges() << " (" << end.get_edges().size() << ") edges\n";
                     for (Edge &edge: end.get_edges()) {
                         if (! edge.is_removed()) {
-                            std::cerr << "\t\t->" << edge.get_id(DESTINATION).node_id << "-" << static_cast<int>(edge.get_id(DESTINATION).end_id) << ",  w = " << edge.get_weight() << "\n";
+                            std::cerr << "\t\t->" << nodes[edge.get_id(DESTINATION).node_id].get_name() << ", e: " << static_cast<int>(edge.get_id(DESTINATION).end_id) << ",  w = " << edge.get_weight() << "\n";
                         }
                     }
                 }
@@ -441,7 +442,6 @@ class Graph {
                 }
             }
             std::cerr << "Read graph with " << map_names.size() << " nodes.\n";
-            dump();
         }
 
         void add_telos (std::vector < std::pair < bool, bool > > is_telomere) {
@@ -534,6 +534,7 @@ class Graph {
                     }
                 }
             }
+            dump();
             std::cerr << n_del << " weak links discarded.\n";
         }
 
