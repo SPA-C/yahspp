@@ -113,6 +113,10 @@ class NodeEnd {
     public:
         NodeEnd (uint32_t n, uint8_t e): id {n, e}, n_edges(0) {}
 
+        EndId get_id () {
+            return id;
+        }
+
         void check () {
             size_t n = 0;
             for (Edge &edge: edges) {
@@ -344,6 +348,10 @@ class Graph {
             return nodes[e.node_id].get_end(e.end_id);
         }
 
+        NodeEnd &get_other_end (NodeEnd &e) {
+            return nodes[e.get_id().node_id].get_end(get_other_end_id(e.get_id().end_id));
+        }
+
         NodeEnd &get_destination_end (Edge &edge) {
             return get_end(edge.get_id(DESTINATION));
         }
@@ -361,6 +369,7 @@ class Graph {
         }
 
         void remove_both (Edge &edge) {
+            std::cerr << "\tRemoving " << nodes[edge.get_id(ORIGIN).node_id].get_name() << " -> " << nodes[edge.get_id(DESTINATION).node_id].get_name() << " with weight " << edge.get_weight() << "\n";
             remove(edge);
             remove(get_reciprocal_edge(edge));
         }
@@ -437,7 +446,11 @@ class Graph {
                         std::stringstream ss(tags);
                         ss >> score;
                         // TODO: check that a score close to 0 means a link
-                        add_edge(map_names[name1], (strand1 == '+'), map_names[name2], (strand2 == '+'), 1 - score);
+                        //add_edge(map_names[name1], (strand1 == '+'), map_names[name2], (strand2 == '+'), 1 - score);
+                        // It seems that a score of 1e-40 is the lowest possible
+                        if (score > 0) {
+                            add_edge(map_names[name1], (strand1 == '+'), map_names[name2], (strand2 == '+'), ((std::log10(score) + 40) / 40));
+                        }
                     }
                 }
             }
@@ -445,6 +458,7 @@ class Graph {
         }
 
         void add_telos (std::vector < std::pair < bool, bool > > is_telomere) {
+            std::cerr << "Trimming telomere ends links...\n";
             assert(is_telomere.size() == nodes.size());
             size_t n_del = 0;
             for (size_t n = 0; n < nodes.size(); ++n) {
@@ -469,18 +483,10 @@ class Graph {
                 }
             }
             std::cerr << n_del << " telomeres detected.\n";
-            for (size_t n = 0; n < nodes.size(); ++n) {
-                Node &node = nodes[n];
-                if (is_telomere[n].first) {
-                    std::cerr << "\tNode #" << n << " " << node.get_name() << ", 5' part\n";
-                }
-                if (is_telomere[n].second) {
-                    std::cerr << "\tNode #" << n << " " << node.get_name() << ", 3' part\n";
-                }
-            }
         }
 
         void trim_min_scaffold_length (uint64_t min_len) {
+            std::cerr << "Trimming small scaffolds...\n";
             size_t n_del = 0;
             for (size_t n = 0; n < nodes.size(); ++n) {
                 Node &node = nodes[n];
@@ -500,6 +506,7 @@ class Graph {
         }
 
         void trim_small_weights (double min_wt, double min_diff_h, double min_diff_l) {
+            std::cerr << "Trimming weak links...\n";
             check();
             size_t n_del = 0;
             for (size_t n = 0; n < nodes.size(); ++n) {
@@ -534,11 +541,11 @@ class Graph {
                     }
                 }
             }
-            dump();
             std::cerr << n_del << " weak links discarded.\n";
         }
 
         void trim_tips () {
+            std::cerr << "Trimming tips...\n";
             size_t n_del = 0;
             for (size_t n = 0; n < nodes.size(); ++n) {
                 Node &node = nodes[n];
@@ -569,6 +576,7 @@ class Graph {
         }
 
         void trim_blunts () {
+            std::cerr << "Trimming blunts...\n";
             size_t n_del = 0;
             for (size_t n = 0; n < nodes.size(); ++n) {
                 Node &node = nodes[n];
@@ -579,7 +587,7 @@ class Graph {
                         bool remove = true;
                         for (Edge &edge: end1.get_edges()) {
                             if (! edge.is_removed()) {
-                                NodeEnd &other_end = get_destination_end(edge);
+                                NodeEnd &other_end = get_other_end(get_destination_end(edge));
                                 if (other_end.get_n_edges() == 0) {
                                     remove = false;
                                     break;
@@ -601,6 +609,7 @@ class Graph {
         }
 
         void trim_repeats () {
+            std::cerr << "Trimming repeats...\n";
             size_t n_del = 0;
             for (size_t n = 0; n < nodes.size(); ++n) {
                 Node &node = nodes[n];
@@ -624,6 +633,7 @@ class Graph {
         }
 
         void trim_self_loops () {
+            std::cerr << "Trimming self-loops...\n";
             size_t n_del = 0;
             for (size_t n = 0; n < nodes.size(); ++n) {
                 Node &node = nodes[n];
@@ -643,6 +653,7 @@ class Graph {
         }
 
         void trim_transitive_edges () {
+            std::cerr << "Trimming transitive edges...\n";
             size_t n_del = 0;
             for (size_t n = 0; n < nodes.size(); ++n) {
                 Node &node = nodes[n];
@@ -672,6 +683,7 @@ class Graph {
         }
 
         void trim_pop_bubbles () {
+            std::cerr << "Trimming bifurcations...\n";
             size_t n_del = 0;
             for (size_t n = 0; n < nodes.size(); ++n) {
                 Node &node = nodes[n];
@@ -700,6 +712,7 @@ class Graph {
         }
 
         void trim_pop_undirected () {
+            std::cerr << "Trimming bifurcations...\n";
             size_t n_del = 0;
             for (size_t n = 0; n < nodes.size(); ++n) {
                 Node &node = nodes[n];
@@ -722,6 +735,7 @@ class Graph {
         }
 
         void trim_weak_edges () {
+            std::cerr << "Trimming bifurcations...\n";
             size_t n_del = 0;
             for (size_t n = 0; n < nodes.size(); ++n) {
                 Node &node = nodes[n];
@@ -744,6 +758,7 @@ class Graph {
         }
 
         void trim_bifurcations () {
+            std::cerr << "Trimming bifurcations...\n";
             std::vector < std::pair < uint32_t, uint8_t > > removed_ends; // if you remove them on the fly, the end count is wrong
             for (size_t n = 0; n < nodes.size(); ++n) {
                 Node &node = nodes[n];
@@ -767,6 +782,8 @@ class Graph {
 
         void trim (uint64_t min_len, double min_wt, double min_diff_h, double min_diff_l) {
             trim_min_scaffold_length(min_len);
+            std::cerr << "Graph is now:\n";
+            dump();
             trim_small_weights(min_wt, min_diff_h, min_diff_l);
             trim_tips();
             trim_blunts();
@@ -780,6 +797,7 @@ class Graph {
         }
 
         void scaffold (std::string &output_file_name) {
+            size_t n_joins = 0;
             size_t n_not_seen = nodes.size();
             std::vector < bool > is_seen (nodes.size(), false);
             std::vector < std::vector < size_t > > components;
@@ -841,8 +859,10 @@ class Graph {
                     if (edge.get_other_node_end() == LEFT) {
                         is_forward = (! is_forward);
                     }
+                    ++n_joins;
                 }
             }
+            std::cerr << n_joins << " join(s) found.\n";
 
             // If all the contigs are on the minus strand, flip them all
             for (auto &o: ordered_nodes) {
@@ -861,6 +881,7 @@ class Graph {
               }
             }
 
+            std::cerr << "Writing sequences...\n";
             std::vector < std::string > sequence_names;
             std::vector < std::string > sequences;
             std::string line, name, sequence;
@@ -904,5 +925,6 @@ class Graph {
                 }
                 ostream << "\n";
             }
+            std::cerr << "Done.\n";
         }
 };

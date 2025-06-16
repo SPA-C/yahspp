@@ -1,4 +1,4 @@
-CFLAGS=		-O0 -Wall -fno-strict-aliasing -g
+CFLAGS=		-O3 -Wall -fno-strict-aliasing -g
 CPPFLAGS= -fsanitize=address -fno-omit-frame-pointer -Wno-format-security
 INCLUDES=
 OBJS=
