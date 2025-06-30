@@ -214,5 +214,5 @@ void find_telos (std::string &input_file_name, uint64_t min_size, std::vector < 
             ++n_telos;
         }
     }
-    std::cout << "Seen " << n_sequences << " sequences, and " << n_telos << " telomeres.\n";
+    std::cerr << "Seen " << n_sequences << " sequences, and " << n_telos << " telomeres.\n";
 }

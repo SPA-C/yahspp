@@ -457,7 +457,8 @@ class Graph {
                         //add_edge(map_names[name1], (strand1 == '+'), map_names[name2], (strand2 == '+'), 1 - score);
                         // It seems that a score of 1e-40 is the lowest possible
                         if (score > 0) {
-                            add_edge(map_names[name1], (strand1 == '+'), map_names[name2], (strand2 == '+'), ((std::log10(score) + 40) / 40));
+                            add_edge(map_names[name1], (strand1 == '+'), map_names[name2], (strand2 == '+'), score);
+                            // add_edge(map_names[name1], (strand1 == '+'), map_names[name2], (strand2 == '+'), ((std::log10(score) + 40) / 40));
                         }
                     }
                 }
