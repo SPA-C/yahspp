@@ -900,7 +900,7 @@ class Graph {
 
             std::ofstream ostream (output_file_name);
             size_t cpt = 0;
-            std::string filler(1000, 'N');
+            std::string filler(100, 'N');
             for (auto &o: ordered_nodes) {
                 ++cpt;
                 ostream << ">scaffold_" << cpt << ":";
