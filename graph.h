@@ -829,6 +829,7 @@ class Graph {
                     }
                 }
             }
+
             std::cerr << "Detecting " << components.size() << " scaffolds\n";
             std::vector < std::vector < std::pair < uint64_t, bool > > > ordered_nodes;
             for (auto &component: components) {
@@ -853,10 +854,12 @@ class Graph {
                     if (nodes[node_id].get_end(end).get_n_edges() == 0) {
                         break;
                     }
+
                     Edge &edge = nodes[node_id].get_end(end).get_first_edge();
                     node_id = edge.get_other_node_id();
                     end = get_other_end_id(edge.get_other_node_end());
-                    if (edge.get_other_node_end() == LEFT) {
+
+                    if (get_other_end_id(edge.get_other_node_end()) == LEFT) {
                         is_forward = (! is_forward);
                     }
                     ++n_joins;
