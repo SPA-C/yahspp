@@ -592,8 +592,7 @@ class Graph {
                         bool remove = true;
                         for (Edge &edge: end1.get_edges()) {
                             if (! edge.is_removed()) {
-                                NodeEnd &other_end = get_other_end(get_other_end(get_destination_end(edge)));
-                                if (other_end.get_n_edges() == 0) {
+                                if (get_other_end(get_destination_end(edge)).get_n_edges() == 0) {
                                     remove = false;
                                     break;
                                 }
@@ -625,7 +624,8 @@ class Graph {
                     Edge &edge12 = end1.get_second_edge();
                     Edge &edge21 = end2.get_first_edge();
                     Edge &edge22 = end2.get_second_edge();
-                    if ((edge_exists(edge11.get_id(DESTINATION).get_other_end(), edge21.get_id(DESTINATION).get_other_end()) && (edge_exists(edge12.get_id(DESTINATION).get_other_end(), edge22.get_id(DESTINATION).get_other_end()))) || ((edge_exists(edge11.get_id(DESTINATION).get_other_end(), edge22.get_id(DESTINATION).get_other_end()) && (edge_exists(edge12.get_id(DESTINATION).get_other_end(), edge22.get_id(DESTINATION).get_other_end()))))) {
+                    if ((edge_exists(edge11.get_id(DESTINATION).get_other_end(), edge21.get_id(DESTINATION)) && (edge_exists(edge12.get_id(DESTINATION).get_other_end(), edge22.get_id(DESTINATION)))) ||
+                        (edge_exists(edge11.get_id(DESTINATION).get_other_end(), edge22.get_id(DESTINATION)) && (edge_exists(edge12.get_id(DESTINATION).get_other_end(), edge21.get_id(DESTINATION))))) {
                         ++n_del;
                         remove_both(edge11);
                         remove_both(edge12);
@@ -727,6 +727,7 @@ class Graph {
                         if ((edge_exists(end2, otherEnd)) && (end2.get_n_edges() > 1) && (get_other_end(otherEnd).get_n_edges() > 0)) {
                             ++n_del;
                             Edge &otherEdge = end2.get_edge(otherEnd.get_id());
+                            remove_both(edge);
                             remove_both(otherEdge);
                         }
                     }
@@ -788,11 +789,11 @@ class Graph {
             trim_tips();
             trim_blunts();
             trim_repeats();
-            trim_self_loops();
             trim_transitive_edges();
             trim_pop_bubbles();
             trim_pop_undirected();
             trim_weak_edges();
+            trim_self_loops();
             trim_bifurcations();
         }
 
