@@ -700,11 +700,13 @@ class Graph {
                             Edge &edge11 = end1.get_first_edge();
                             Edge &edge12 = end2.get_first_edge();
                             if (edge11.is_same_end(edge12)) {
-                                ++n_del;
-                                remove_both(edge1);
-                                remove_both(edge2);
-                                remove_both(edge11);
-                                remove_both(edge12);
+                                if (edge11.get_other_node_id() != n) {
+                                    ++n_del;
+                                    remove_both(edge1);
+                                    remove_both(edge2);
+                                    remove_both(edge11);
+                                    remove_both(edge12);
+                                }
                             }
                         }
                     }
