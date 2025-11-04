@@ -862,7 +862,7 @@ class Graph {
                     node_id = edge.get_other_node_id();
                     end = get_other_end_id(edge.get_other_node_end());
 
-                    if (get_other_end_id(edge.get_other_node_end()) == LEFT) {
+		    if ((edge.get_other_node_end() == RIGHT) == (is_forward)) {
                         is_forward = (! is_forward);
                     }
                     ++n_joins;
