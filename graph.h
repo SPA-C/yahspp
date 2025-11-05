@@ -5,6 +5,10 @@
 #include <cassert>
 #include <cmath>
 
+using ordered_nodes_t = std::vector < std::vector < std::pair < uint64_t, bool > > >;
+
+static const unsigned int FILLER_SIZE { 100 };
+
 static const uint8_t FORWARD { 0 };
 static const uint8_t REVERSE { 1 };
 
@@ -326,6 +330,9 @@ class Graph {
     private:
         std::string gfa_file_name;
         std::vector < Node > nodes;
+        std::vector < std::string > sequence_names;
+        std::vector < std::string > sequences;
+        ordered_nodes_t ordered_nodes;
 
     public:
         void dump () {
@@ -799,7 +806,8 @@ class Graph {
             trim_bifurcations();
         }
 
-        void scaffold (std::string &output_file_name) {
+
+        void scaffold () {
             size_t n_joins = 0;
             size_t n_not_seen = nodes.size();
             std::vector < bool > is_seen (nodes.size(), false);
@@ -834,7 +842,6 @@ class Graph {
             }
 
             std::cerr << "Detecting " << components.size() << " scaffolds\n";
-            std::vector < std::vector < std::pair < uint64_t, bool > > > ordered_nodes;
             for (auto &component: components) {
                 ordered_nodes.emplace_back();
                 size_t node_id = nodes.size();
@@ -872,24 +879,24 @@ class Graph {
 
             // If all the contigs are on the minus strand, flip them all
             for (auto &o: ordered_nodes) {
-              bool all_reverse = true;
-              for (auto &c: o) {
-                if (c.second) {
-                  all_reverse = false;
-                  break;
-                }
-              }
-              if (all_reverse) {
-                std::reverse(o.begin(), o.end());
+                bool all_reverse = true;
                 for (auto &c: o) {
-                  c.second = true;
+                    if (c.second) {
+                        all_reverse = false;
+                        break;
+                    }
                 }
-              }
+                if (all_reverse) {
+                    std::reverse(o.begin(), o.end());
+                    for (auto &c: o) {
+                        c.second = true;
+                    }
+                }
             }
+        }
 
-            std::cerr << "Writing sequences...\n";
-            std::vector < std::string > sequence_names;
-            std::vector < std::string > sequences;
+
+        void read_sequences () {
             std::string line, name, sequence;
             char type;
             std::ifstream istream (gfa_file_name);
@@ -903,10 +910,16 @@ class Graph {
                     }
                 }
             }
+        }
 
-            std::ofstream ostream (output_file_name);
+
+        void output_fa (std::string &file_name) {
+            if (sequences.empty()) read_sequences();
+            std::string sequence;
+            std::cerr << "Writing output FASTA file...\n";
+            std::ofstream ostream (file_name);
             size_t cpt = 0;
-            std::string filler(100, 'N');
+            std::string filler(FILLER_SIZE, 'N');
             for (auto &o: ordered_nodes) {
                 ++cpt;
                 ostream << ">scaffold_" << cpt << ":";
@@ -933,4 +946,29 @@ class Graph {
             }
             std::cerr << "Done.\n";
         }
+
+        void output_agp (std::string &file_name) {
+            std::cerr << "Writing output AGP file...\n";
+            std::ofstream ostream (file_name);
+            size_t scaffold_id = 1;
+            for (auto &o: ordered_nodes) {
+                size_t contig_id = 1;
+                size_t position  = 1;
+                for (auto &i: o) {
+                    ostream << scaffold_id << "\t"
+                            << position << "\t"
+                            << (position + nodes[i.first].get_size()) << "\t"
+                            << contig_id << "\t"
+                            << "W" << "\t"
+                            << nodes[i.first].get_name() << "\t"
+                            << "1" << "\t"
+                            << nodes[i.first].get_size() << "\t"
+                            << (i.second? "+": "-") << "\n";
+                    position += nodes[i.first].get_size();
+                    ++contig_id;
+                 }
+            }
+            std::cerr << "Done.\n";
+        }
+
 };
