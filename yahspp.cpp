@@ -7,18 +7,6 @@
 
 int main (int argc, char *argv[]) {
 
-    if (argc < 3) {
-        std::cerr << "Usage: " << argv[0] << " -i input_file.gfa\n";
-        std::cerr << "Optional parameters:\n";
-        std::cerr << "  -o string: ouput FASTA file\n";
-        std::cerr << "  -O string: ouput AGP file\n";
-        std::cerr << "  -m int:    min contig length\n";
-        std::cerr << "  -w float:  min weight\n";
-        std::cerr << "  -h float:  min diff h\n";
-        std::cerr << "  -l float:  min diff l\n";
-        exit(EXIT_FAILURE);
-    }
-
     std::string input_file_name;
     std::string fa_file_name;
     std::string agp_file_name;
@@ -26,6 +14,18 @@ int main (int argc, char *argv[]) {
     double min_wt     = 0.1;
     double min_diff_h = 0.7;
     double min_diff_l = 0.1;
+
+    if (argc < 3) {
+        std::cerr << "Usage: " << argv[0] << " -i input_file.gfa\n";
+        std::cerr << "Optional parameters:\n";
+        std::cerr << "  -o string: ouput FASTA file\n";
+        std::cerr << "  -O string: ouput AGP file\n";
+        std::cerr << "  -m int:    min contig length (default: " << min_len    << ")\n";
+        std::cerr << "  -w float:  min weight        (default: " << min_wt     << ")\n";
+        std::cerr << "  -h float:  min diff h        (default: " << min_diff_h << ")\n";
+        std::cerr << "  -l float:  min diff l        (default: " << min_diff_l << ")\n";
+        exit(EXIT_FAILURE);
+    }
 
     for (int i = 1; i < argc; ++i) {
         std::string s(argv[i]);

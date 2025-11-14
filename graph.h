@@ -507,6 +507,7 @@ class Graph {
             for (size_t n = 0; n < nodes.size(); ++n) {
                 Node &node = nodes[n];
                 if (node.get_size() < min_len) {
+                    std::cerr << "\tRemoving node #" << n << " " << node.get_name() << " with size " << node.get_size() << "\n";
                     ++n_del;
                     for (uint8_t e = 0; e < N_ENDS; ++e) {
                         NodeEnd &end = node.get_end(e);
