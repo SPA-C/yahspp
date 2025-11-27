@@ -810,24 +810,24 @@ class Graph {
 
         void scaffold () {
             size_t n_joins = 0;
-            size_t n_not_seen = nodes.size();
+            size_t first_index = 0;
             std::vector < bool > is_seen (nodes.size(), false);
             std::vector < std::vector < size_t > > components;
             std::vector < size_t > in_component;
-            while (n_not_seen > 0) {
-                for (size_t i = 0; i < is_seen.size(); ++i) {
-                    if (! is_seen[i]) {
-                        in_component.push_back(i);
+            while (first_index < nodes.size()) {
+                for (; first_index < nodes.size(); ++first_index) {
+                    if (! is_seen[first_index]) {
+                        in_component.push_back(first_index);
                         break;
                     }
                 }
+                if (first_index == nodes.size()) break;
                 components.emplace_back();
                 while (! in_component.empty()) {
                     size_t i = in_component.back();
                     in_component.pop_back();
                     components.back().push_back(i);
                     is_seen[i] = true;
-                    --n_not_seen;
                     for (uint8_t e = 0; e < N_ENDS; ++e) {
                         NodeEnd &end = nodes[i].get_end(e);
                         for (Edge &edge: end.get_edges()) {
